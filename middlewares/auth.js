@@ -1,97 +1,54 @@
 import jwt from 'jsonwebtoken';
-import { User } from '../modules/users/user.model';
+import User from '../modules/users/user.model.js';
 
-export const auth = async (req, res, next) => {
+export const protect = async (req, res, next) => {
   try {
-    const authHeader = req.header('Authorization');
-    
-    if (!authHeader) {
-      res.status(401).json({
-        status: 'error',
-        message: 'Access denied. No token provided.'
-      });
-      return;
-    }
+    let token;
 
-    if (!authHeader.startsWith('Bearer ')) {
-      res.status(401).json({
-        status: 'error',
-        message: 'Access denied. Invalid token format. Use Bearer <token>'
-      });
-      return;
+    if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
+      token = req.headers.authorization.split(' ')[1];
     }
-
-    const token = authHeader.substring(7);
 
     if (!token) {
-      res.status(401).json({
-        status: 'error',
+      return res.status(401).json({
+        success: false,
         message: 'Access denied. No token provided.'
       });
-      return;
     }
 
-    const jwtSecret = process.env.JWT_SECRET;
-    if (!jwtSecret) {
-      console.error('JWT_SECRET environment variable is not set');
-      res.status(500).json({
-        status: 'error',
-        message: 'Server configuration error'
-      });
-      return;
-    }
-
-    let decoded;
     try {
-      decoded = jwt.verify(token, jwtSecret);
-    } catch (jwtError) {
-      if (jwtError) {
-        res.status(401).json({
-          status: 'error',
-          message: 'Token expired. Please login again.'
-        });
-        return;
-      }
+      const decoded = jwt.verify(token, process.env.JWT_SECRET);
       
-      if (jwtError) {
-        res.status(401).json({
-          status: 'error',
-          message: 'Invalid token. Please login again.'
+      const user = await User.findById(decoded.id);
+      
+      if (!user) {
+        return res.status(401).json({
+          success: false,
+          message: 'Token is not valid - user not found'
         });
-        return;
       }
 
-      res.status(401).json({
-        status: 'error',
-        message: 'Token verification failed.'
+      if (!user.isActive) {
+        return res.status(401).json({
+          success: false,
+          message: 'User account is deactivated'
+        });
+      }
+
+      req.user = user;
+      next();
+    } catch (error) {
+      return res.status(401).json({
+        success: false,
+        message: 'Token is not valid',
+        error: error.message
       });
-      return;
     }
-
-    const user = await User.findById(decoded.userId).select('-password');
-    
-    if (!user) {
-      res.status(401).json({
-        status: 'error',
-        message: 'Token is valid but user not found. Please login again.'
-      });
-      return;
-    }
-
-
-    req.user = {
-      id: (user._id).toString(),
-      email: user.email,
-    };
-
-    next();
   } catch (error) {
-    console.error('Auth middleware error:', error);
-    res.status(500).json({
-      status: 'error',
-      message: 'Server error during authentication'
+    return res.status(500).json({
+      success: false,
+      message: 'Server error in authentication',
+      error: error.message
     });
   }
 };
-
-export const requireAuth = auth;

@@ -21,6 +21,16 @@ const UserSchema = new mongoose.Schema({
     },
     streak: { type: Number, default: 0 },    // daily practice streak
     createdAt: { type: Date, default: Date.now },
-    lastLogin: { type: Date, default: Date.now }
+    lastLogin: { type: Date, default: Date.now },
+
+    resetPasswordToken: String,
+    resetPasswordExpire: Date,
+    resetPasswordCode: String,
+    resetPasswordCodeExpire: Date,
+    
+    isActive: {
+      type: Boolean,
+      default: true
+    }
   });
 module.exports = mongoose.model('User', UserSchema);  
